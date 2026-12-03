@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小考成績排行榜</title>
+<style>
+:root{--bg:#faf8f4;--card:#fff;--tx:#2b2a28;--mut:#7a766e;--ac:#b4472f;--bd:#e4dfd5;--gold:#c9961a;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1b19;--card:#262421;--tx:#ece8e0;--mut:#a09b91;--ac:#e0745c;--bd:#3a3733;--gold:#e0b84a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.5rem;margin:.2em 0 .1em}
+.sub{color:var(--mut);margin:0 0 18px;font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:16px}
+h2{font-size:1.05rem;margin:0 0 12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{font-size:.8rem;color:var(--mut);display:block;margin-bottom:2px}
+input,select{width:100%;padding:9px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+button{padding:10px 18px;border:0;border-radius:8px;background:var(--ac);color:#fff;font:inherit;cursor:pointer}
+button:disabled{opacity:.6}
+button.ghost{background:none;color:var(--mut);padding:2px 8px;border:1px solid var(--bd);font-size:.8rem}
+.full{grid-column:1/-1}
+.msg{font-size:.85rem;color:var(--mut);margin-left:10px;font-weight:400}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px 6px;text-align:left;border-bottom:1px solid var(--bd);white-space:nowrap}
+th{font-size:.8rem;color:var(--mut);font-weight:500}
+td.r{font-weight:700;width:48px}
+tr.me td{background:color-mix(in srgb,var(--ac) 10%,transparent)}
+.top td.r{color:var(--gold)}
+.empty{color:var(--mut);padding:14px 0;text-align:center}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--bd);font-size:.9rem}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>📚 小考成績排行榜</h1>
+<p class="sub">填寫考試成績，每週自動彙整排名。</p>
+
+<div id="gate" class="card" hidden>尚未設定後端網址，請先完成設定說明的步驟。</div>
+<p id="boot" class="sub">載入中…</p>
+
+<section id="login" class="card" hidden>
+<h2>登入</h2>
+<label for="code">請輸入你的代碼</label>
+<input id="code" type="password" inputmode="numeric" autocomplete="off" maxlength="16">
+<div style="margin-top:10px"><button id="lg">登入</button><span class="msg" id="lmsg"></span></div>
+</section>
+
+<div id="app" hidden>
+<div class="card bar"><span id="who"></span><span><button class="ghost" id="rf">重新整理</button> <button class="ghost" id="out">登出</button></span></div>
+
+<section class="card" id="formc">
+<h2>填寫成績</h2>
+<div class="grid">
+<div><label for="subject">科目</label><select id="subject"><option>國文</option><option>英文</option><option>數學</option><option>歷史</option><option>公民</option><option>其他</option></select></div>
+<div><label for="etype">考試類型</label><select id="etype"><option>小考</option><option>單元卷</option></select></div>
+<div><label for="score">分數</label><input id="score" type="number" min="0" max="100" step="0.5"></div>
+<div><label for="date">考試日期</label><input id="date" type="date"></div>
+<div class="full"><button id="go">送出</button><span class="msg" id="msg"></span></div>
+</div>
+</section>
+
+<section class="card" id="missc" hidden>
+<h2>未回報名單<span class="msg" id="mcount"></span></h2>
+<div id="mbox"></div>
+</section>
+
+<section class="card">
+<h2>排名</h2>
+<div class="grid" style="margin-bottom:10px"><select id="week"></select><select id="subj"><option value="all">全部科目</option><option>國文</option><option>英文</option><option>數學</option><option>歷史</option><option>公民</option><option>其他</option></select></div>
+<div class="scroll"><table><thead><tr><th>名次</th><th>姓名</th><th>平均</th><th>次數</th></tr></thead><tbody id="rank"></tbody></table></div>
+<p class="sub" id="fn" style="margin:10px 0 0">排名中只有你自己的姓名會顯示，其他同學只看得到分數。</p>
+</section>
+
+<section class="card">
+<h2 id="listh">我的紀錄</h2>
+<div id="list"></div>
+</section>
+</div>
+</main>
+
+<script>
+// ▼▼▼ 把部署 Apps Script 後得到的網址（結尾是 /exec）貼在引號內 ▼▼▼
+const API = 'https://script.google.com/macros/s/AKfycbw1Q2VKsIZAXYuM4eb4DOhYIlv81cnMjrTfZp-dD0ERgc1s35IZt9n7sGloMQF24t-t9w/exec';
+// ▲▲▲
+
+const $ = s => document.querySelector(s);
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e };
+const pad = n => String(n).padStart(2, '0');
+const fmt = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const weekOf = s => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return fmt(d) };
+let S = null, code = '', sel = '', ssel = 'all';
+
+async function call(body) {
+  const r = await fetch(API, { method: 'POST', body: JSON.stringify({ code, ...body }) });
+  return r.json();
+}
+
+const fe = rs => rs.filter(e => (sel === 'all' || e.week === sel) && (ssel === 'all' || e.subject === ssel));
+
+function listRows(rs, box) {
+  rs.slice().sort((a, b) => b.date.localeCompare(a.date)).forEach(e => {
+    const r = el('div', 'row');
+    r.append(el('span', 0, `${S.teacher ? e.k + '　' : ''}${e.date}　${e.subject}　${e.type}　${e.score} 分`));
+    const b = el('button', 'ghost', '刪除');
+    b.onclick = async () => {
+      if (!confirm('確定刪除這筆紀錄？')) return;
+      try { const x = await call({ a: 'del', id: e.id }); if (x.ok) { S = x; render() } else alert('刪除失敗') }
+      catch (err) { alert('連線失敗，請稍後再試') }
+    };
+    r.append(b); box.append(r);
+  });
+}
+
+function render() {
+  const s = $('#week'), cw = weekOf(fmt(new Date()));
+  const weeks = [...new Set([cw, ...S.rows.map(e => e.week)])].sort().reverse();
+  const cur = sel; s.replaceChildren();
+  weeks.forEach(w => { const o = el('option', 0, w + ' 起的一週'); o.value = w; s.append(o) });
+  const all = el('option', 0, '學期累計'); all.value = 'all'; s.append(all);
+  sel = [...s.options].some(o => o.value === cur) ? cur : weeks[0];
+  s.value = sel;
+
+  const f = fe(S.rows), g = {};
+  f.forEach(e => { const x = g[e.k] || (g[e.k] = { k: e.k, sum: 0, n: 0 }); x.sum += e.score; x.n++ });
+  const rows = Object.values(g).map(x => ({ k: x.k, n: x.n, avg: x.sum / x.n })).sort((a, b) => b.avg - a.avg);
+  const tb = $('#rank'); tb.replaceChildren();
+  if (!rows.length) { const tr = el('tr'); const td = el('td', 'empty', '還沒有人填寫'); td.colSpan = 4; tr.append(td); tb.append(tr) }
+  let rank = 0;
+  rows.forEach((r, i) => {
+    if (i === 0 || r.avg !== rows[i - 1].avg) rank = i + 1;
+    const mine = !S.teacher && r.k === S.me;
+    const tr = el('tr', (mine ? 'me ' : '') + (rank <= 3 ? 'top' : ''));
+    [rank <= 3 ? ['🥇', '🥈', '🥉'][rank - 1] : rank, S.teacher ? r.k : mine ? S.name + '（你）' : '—', r.avg.toFixed(1), r.n]
+      .forEach((v, j) => tr.append(el('td', j === 0 ? 'r' : '', v)));
+    tb.append(tr);
+  });
+
+  const box = $('#list'); box.replaceChildren();
+  if (S.teacher) { $('#listh').textContent = '全班紀錄（可刪除）'; listRows(f, box) }
+  else listRows(S.mine, box);
+  if (!box.children.length) box.append(el('div', 'empty', '還沒有紀錄'));
+
+  if (S.teacher) {
+    const done = new Set(f.map(e => e.k)), miss = S.roster.filter(n => !done.has(n));
+    $('#mcount').textContent = `　已回報 ${S.roster.length - miss.length}／${S.roster.length} 人`;
+    const mb = $('#mbox'); mb.replaceChildren();
+    miss.forEach(n => mb.append(el('div', 'row', n)));
+    if (!miss.length) mb.append(el('div', 'empty', '全班都回報了 🎉'));
+  }
+}
+
+function show() {
+  $('#boot').hidden = true; $('#login').hidden = true; $('#app').hidden = false;
+  $('#who').textContent = S.teacher ? `老師模式｜${S.name}` : `你好，${S.name}`;
+  $('#formc').hidden = S.teacher; $('#missc').hidden = !S.teacher; $('#fn').hidden = S.teacher;
+  render();
+}
+
+async function login(c, silent) {
+  code = c.trim();
+  if (!code) return false;
+  if (!silent) $('#lmsg').textContent = '登入中…';
+  let r;
+  try { r = await call({ a: 'state' }) }
+  catch (e) { if (!silent) $('#lmsg').textContent = '連線失敗，請稍後再試'; return false }
+  if (!r.ok) {
+    if (!silent) $('#lmsg').textContent = r.error === 'locked' ? '嘗試次數過多，請稍後再試' : '代碼不正確，請再確認';
+    return false;
+  }
+  try { localStorage.setItem('qr_code', code) } catch (e) {}
+  S = r; show(); return true;
+}
+
+function logout() {
+  try { localStorage.removeItem('qr_code') } catch (e) {}
+  S = null; code = ''; $('#code').value = ''; $('#lmsg').textContent = '';
+  $('#app').hidden = true; $('#login').hidden = false;
+}
+
+async function refresh() {
+  if (!S) return;
+  try { const r = await call({ a: 'state' }); if (r.ok) { S = r; render() } } catch (e) {}
+}
+
+async function submit() {
+  const msg = $('#msg'), score = $('#score').value, date = $('#date').value;
+  if (score === '' || !date) { msg.textContent = '請填寫分數和日期'; return }
+  if (!(Number(score) >= 0 && Number(score) <= 100)) { msg.textContent = '分數需在 0–100 之間'; return }
+  $('#go').disabled = true; msg.textContent = '送出中…';
+  try {
+    const r = await call({ a: 'submit', subject: $('#subject').value, type: $('#etype').value, score, date });
+    if (r.ok) { S = r; render(); msg.textContent = '已送出 ✓'; $('#score').value = '' }
+    else msg.textContent = '送出失敗，請檢查欄位後再試';
+  } catch (e) { msg.textContent = '連線失敗，請稍後再試' }
+  $('#go').disabled = false;
+}
+
+(async () => {
+  $('#date').value = fmt(new Date());
+  if (!API.startsWith('http')) { $('#boot').hidden = true; $('#gate').hidden = false; return }
+  $('#week').onchange = e => { sel = e.target.value; render() };
+  $('#subj').onchange = e => { ssel = e.target.value; render() };
+  $('#go').onclick = submit;
+  $('#lg').onclick = () => login($('#code').value);
+  $('#code').onkeydown = e => { if (e.key === 'Enter') login($('#code').value) };
+  $('#out').onclick = logout;
+  $('#rf').onclick = refresh;
+  setInterval(refresh, 60000);
+  let saved = ''; try { saved = localStorage.getItem('qr_code') || '' } catch (e) {}
+  if (!(saved && await login(saved, true))) { $('#boot').hidden = true; $('#login').hidden = false }
+})();
+</script>
+</body>
+</html>
