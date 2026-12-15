@@ -206,7 +206,7 @@ if (!(Number(score) >= 0)) { msg.textContent = '分數不能是負數'; return }
   try {
     const r = await call({ a: 'submit', subject: $('#subject').value, type: $('#etype').value, score, date });
     if (r.ok) { S = r; render(); msg.textContent = '已送出 ✓'; $('#score').value = '' }
-    else msg.textContent = '送出失敗，請檢查欄位後再試';
+else msg.textContent = '送出失敗（' + r.error + '）';
   } catch (e) { msg.textContent = '連線失敗，請稍後再試' }
   $('#go').disabled = false;
 }
