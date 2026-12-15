@@ -58,7 +58,7 @@ tr.me td{background:color-mix(in srgb,var(--ac) 10%,transparent)}
 <div class="grid">
 <div><label for="subject">科目</label><select id="subject"><option>國文</option><option>英文</option><option>數學</option><option>歷史</option><option>公民</option><option>其他</option></select></div>
 <div><label for="etype">考試類型</label><select id="etype"><option>小考</option><option>單元卷</option></select></div>
-<div><label for="score">分數</label><input id="score" type="number" min="0" max="100" step="0.5"></div>
+<div><label for="score">分數</label><input id="score" type="number" min="0" step="0.5"></div>
 <div><label for="date">考試日期</label><input id="date" type="date"></div>
 <div class="full"><button id="go">送出</button><span class="msg" id="msg"></span></div>
 </div>
@@ -201,7 +201,7 @@ async function refresh() {
 async function submit() {
   const msg = $('#msg'), score = $('#score').value, date = $('#date').value;
   if (score === '' || !date) { msg.textContent = '請填寫分數和日期'; return }
-  if (!(Number(score) >= 0 && Number(score) <= 100)) { msg.textContent = '分數需在 0–100 之間'; return }
+if (!(Number(score) >= 0)) { msg.textContent = '分數不能是負數'; return }
   $('#go').disabled = true; msg.textContent = '送出中…';
   try {
     const r = await call({ a: 'submit', subject: $('#subject').value, type: $('#etype').value, score, date });
